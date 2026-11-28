@@ -157,6 +157,10 @@ variable to `ci-active` and redeploy, then remove `popos` from the laptop via RE
 read it back. The other order fails: the old Worker re-adds `popos` on any ON, and the
 narrowed one refuses to touch a label outside its configured set, so it would stay forever.
 
+A missing or offline standby laptop raises a Telegram alert after five minutes of observed unavailability.
+When the router needs the fallback, it reports a missing laptop immediately. Recovery is sent once
+for an outage that raised an alert.
+
 ### Workers Logs
 
 The Worker enables persisted logs with `[observability] enabled = true` and

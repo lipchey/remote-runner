@@ -39,6 +39,8 @@ export interface Ports {
   deadline: Deadline;
 }
 
+const STANDBY_ALERT_DELAY_MS = 5 * 60_000;
+
 function lastPcHealthy(ctl: Control): boolean {
   return ctl.pcHealthy ?? ctl.healthySince !== null;
 }
@@ -312,9 +314,18 @@ export class RouterCore {
         ctl.alerts[key] = active;
         messages.push(active ? alert : recovery);
       };
+      const lastDecision = trace.decisions.at(-1);
+      let laptopAlert = laptopMissing;
+      if (laptopMissing) {
+        ctl.laptopMissingSince ??= now;
+        if (lastDecision?.desired !== "on" && now - ctl.laptopMissingSince < STANDBY_ALERT_DELAY_MS)
+          laptopAlert = undefined;
+      } else {
+        delete ctl.laptopMissingSince;
+      }
       episode(
         "laptopMissing",
-        laptopMissing,
+        laptopAlert,
         `⚠️ Ariadne CI: ноут ${laptop} недоступний (offline або не зареєстрований) — фоллбеку нікуди перемикатись.`,
         `✅ Ariadne CI: ноут ${laptop} знову online.`,
       );
@@ -344,7 +355,6 @@ export class RouterCore {
       outbox.messages.splice(0, excess);
       outbox.dropped += excess;
       ctl.pcHealthy = pcHealthy;
-      const lastDecision = trace.decisions.at(-1);
       Object.assign(trace, {
         at: now,
         kind: this.unknownReason !== undefined ? "unknown" : (lastDecision?.kind ?? "unknown"),

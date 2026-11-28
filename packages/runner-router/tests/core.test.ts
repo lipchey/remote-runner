@@ -402,6 +402,51 @@ it("alarms retain an earlier request and plan the earliest future deadline with 
   await test.core.reconcile();
   expect(test.storage.alarm).toBe(start + 130_000);
 });
+it("waits five minutes before reporting an unavailable standby laptop, across a restart", async () => {
+  const test = setup();
+  test.storage.values.set("ctl", { ...control(), applied: "off" });
+  test.github.roster = runners([]);
+  async function observe(elapsed: number, status: Runner["status"], core = test.core) {
+    test.setTime(start + elapsed);
+    test.storage.values.set("hb", heartbeat(start + elapsed));
+    test.github.roster[1]!.status = status;
+    await core.reconcile();
+    await core.flushed;
+  }
+  await observe(0, "offline");
+  await observe(10_000, "online");
+  expect(test.telegram.messages).toEqual([]);
+
+  await observe(20_000, "offline");
+  test.github.listResult = { kind: "unknown", reason: "roster unavailable" };
+  await observe(30_000, "offline");
+  test.github.listResult = undefined;
+  const restarted = new RouterCore(config, test.ports);
+  for (let elapsed = 40_000; elapsed < 340_000; elapsed += 10_000) await observe(elapsed, "offline", restarted);
+  expect(test.telegram.messages).toEqual([]);
+  await observe(340_000, "offline", new RouterCore(config, test.ports));
+  await observe(350_000, "offline", restarted);
+  await observe(360_000, "online", restarted);
+  expect(test.telegram.messages).toEqual([
+    expect.stringContaining("недоступний (offline"),
+    expect.stringContaining("знову online"),
+  ]);
+  expect(test.github.calls.filter((call) => call.startsWith("add:") || call.startsWith("remove:"))).toEqual([]);
+});
+it("alerts immediately when the PC loses its lease during a pending standby outage", async () => {
+  const test = setup();
+  test.storage.values.set("ctl", { ...control(), applied: "off" });
+  test.github.roster = runners([]);
+  test.github.roster[1]!.status = "offline";
+  await test.core.reconcile();
+  await test.core.flushed;
+  expect(test.telegram.messages).toEqual([]);
+  test.setTime(start + 30_000);
+  await test.core.reconcile();
+  await test.core.flushed;
+  expect(test.github.calls).toContain("add:4:ci-active");
+  expect(test.telegram.messages.filter((text) => text.includes("недоступний (offline"))).toHaveLength(1);
+});
 it("alerts emit once per episode with recovery, rejected-report context and Worker timestamps", async () => {
   const test = setup({ cold: true });
   test.github.roster = runners();
@@ -468,14 +513,17 @@ it("a mutation cooldown stops further GitHub calls immediately", async () => {
   expect((await ctl(test.storage)).cooldownUntil).toBe(start + 120_000);
 });
 it("mature PC health with an absent laptop never plans a hot-loop alarm", async () => {
-  for (const healthySince of [start - 1, start + 5_000]) {
+  for (const [healthySince, fallbackNeeded] of [
+    [start - 1, false],
+    [start + 5_000, true],
+  ] as const) {
     const test = setup();
     mature(test);
     test.github.roster = runners().slice(0, 1);
     test.storage.values.set("ctl", { ...control(), healthySince, lastKnownEvalAt: start + 119_000 });
     test.telegram.fail = true;
     await test.core.reconcile();
-    expect((await ctl(test.storage)).alerts.laptopMissing).toBe(true);
+    expect((await ctl(test.storage)).alerts.laptopMissing).toBe(fallbackNeeded);
     expect(test.storage.alarm).toBeGreaterThanOrEqual(start + 130_000);
   }
 });
