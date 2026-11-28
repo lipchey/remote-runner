@@ -21,6 +21,7 @@ export interface Control {
   unknownSince: number | null;
   retryAt: number | null;
   cooldownUntil: number | null;
+  laptopMissingSince?: number;
   alerts: { laptopMissing: boolean; unknown: boolean; noHeartbeat: boolean };
   token: InstallationToken | null;
   /* The last committed decision, for alarm planning outside a pass: a debounced probe failure leaves
