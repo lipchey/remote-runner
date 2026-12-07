@@ -1,0 +1,10 @@
+[Unit]
+Description=Check runner admission every fifteen seconds
+
+[Timer]
+OnCalendar=*-*-* *:*:00/15
+AccuracySec=1s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

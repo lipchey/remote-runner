@@ -1,5 +1,6 @@
 import { parseConfig, type Config, type Env } from "./config.js";
 import { RouterCore, type Storage } from "./core.js";
+import type { Control } from "./decide.js";
 import { GitHub, realDeadline } from "./github.js";
 import { bearerMatches, parseHeartbeat, type Report, type Rejection } from "./heartbeat.js";
 import { configSecrets, writeLog } from "./log.js";
@@ -34,6 +35,13 @@ export class RouterObject {
   }
   async fetch(request: Request): Promise<Response> {
     const path = new URL(request.url).pathname;
+    /* No auth: its reader, the standby host, runs pull-request code as root and so holds no secret. */
+    if (path === "/admission") {
+      if (request.method !== "GET")
+        return new Response("Method not allowed", { status: 405, headers: { Allow: "GET" } });
+      const ctl = await this.ctx.storage.get<Control>("ctl");
+      return Response.json({ applied: ctl?.applied ?? null }, { headers: { "cache-control": "no-store" } });
+    }
     if (path !== "/heartbeat" && path !== "/reconcile") return new Response("Not found", { status: 404 });
     if (request.method !== "POST")
       return new Response("Method not allowed", { status: 405, headers: { Allow: "POST" } });

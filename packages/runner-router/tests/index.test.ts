@@ -30,6 +30,18 @@ it("Worker routes only POST heartbeat to the ariadne object and returns 404/405 
   expect((await worker.fetch(new Request("https://worker/heartbeat"), env)).status).toBe(405);
   expect(namespace.requests).toHaveLength(1);
 });
+it("Worker routes only GET admission to the ariadne object", async () => {
+  const namespace = new FakeNamespace();
+  const env = { ROUTER: namespace } as unknown as Env;
+  const request = new Request("https://worker/admission");
+  expect((await worker.fetch(request, env)).status).toBe(202);
+  expect(namespace.names).toEqual(["ariadne"]);
+  expect(namespace.requests[0]).toBe(request);
+  const post = await worker.fetch(new Request("https://worker/admission", { method: "POST" }), env);
+  expect(post.status).toBe(405);
+  expect(post.headers.get("Allow")).toBe("GET");
+  expect(namespace.requests).toHaveLength(1);
+});
 it("scheduled requests a reconcile through the same ariadne object", async () => {
   const namespace = new FakeNamespace();
   const env = { ROUTER: namespace } as unknown as Env;

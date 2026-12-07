@@ -161,6 +161,32 @@ A missing or offline standby laptop raises a Telegram alert after five minutes o
 When the router needs the fallback, it reports a missing laptop immediately. Recovery is sent once
 for an outage that raised an alert.
 
+### Standby runner session restart
+
+`GET /admission` is unauthenticated and returns `{"applied":"on"}`, `{"applied":"off"}`, or
+`{"applied":null}` (no confirmed observation yet) with `cache-control: no-store`; it never
+triggers a reconcile. A label change appears to reach GitHub job assignment only through a new
+runner session, so the standby host polls this endpoint every 15 s and restarts its runner
+service when the value changes and no `Runner.Worker` job is running. The host holds no secret.
+Install as root on the standby host (needs `curl` and `jq`):
+
+```sh
+install -m 0755 packages/runner-router/standby/admission-restart.sh /usr/local/bin/runner-admission-restart.sh
+install -m 0644 packages/runner-router/standby/runner-admission-restart.{service,timer} /etc/systemd/system/
+install -m 0644 -o root -g root packages/runner-router/standby/runner-admission.env.example /etc/runner-admission.env
+# edit ROUTER_URL and RUNNER_UNIT in /etc/runner-admission.env
+systemctl daemon-reload && systemctl enable --now runner-admission-restart.timer
+```
+
+The first run only records the current value. To roll back:
+
+```sh
+systemctl disable --now runner-admission-restart.timer
+rm /etc/systemd/system/runner-admission-restart.{service,timer} /usr/local/bin/runner-admission-restart.sh /etc/runner-admission.env
+rm -r /var/lib/runner-admission
+systemctl daemon-reload
+```
+
 ### Workers Logs
 
 The Worker enables persisted logs with `[observability] enabled = true` and
