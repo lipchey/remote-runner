@@ -1,0 +1,9 @@
+[Unit]
+Description=Restart the GitHub runner when its admission changes
+
+[Service]
+Type=oneshot
+TimeoutStartSec=60s
+StateDirectory=runner-admission
+EnvironmentFile=/etc/runner-admission.env
+ExecStart=/usr/local/bin/runner-admission-restart.sh

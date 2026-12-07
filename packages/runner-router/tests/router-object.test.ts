@@ -67,6 +67,26 @@ it("heartbeat persists accepted reports and routes reconcile requests without ex
   expect((await test.object.fetch(new Request("https://router/other"))).status).toBe(404);
   expect((await test.object.fetch(request(JSON.stringify(heartbeat(start).report)))).status).toBe(409);
 });
+it("admission returns the stored applied value without auth, writes or a reconcile", async () => {
+  for (const applied of [undefined, "on", "off", null] as const) {
+    const test = shell();
+    if (applied !== undefined) test.storage.values.set("ctl", { ...control(), applied });
+    const response = await test.object.fetch(new Request("https://router/admission"));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("application/json");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.text()).toBe(JSON.stringify({ applied: applied ?? null }));
+    expect(test.storage.writes).toEqual([]);
+    expect(test.storage.alarm).toBeNull();
+  }
+  const test = shell();
+  for (const method of ["POST", "PUT", "DELETE"]) {
+    const response = await test.object.fetch(new Request("https://router/admission", { method }));
+    expect(response.status).toBe(405);
+    expect(response.headers.get("Allow")).toBe("GET");
+  }
+  expect(test.storage.reads).toEqual([]);
+});
 it("heartbeat storage failure remains a server failure rather than a rejected report", async () => {
   class FailingStorage extends FakeStorage {
     override async put(key: string | Record<string, unknown>, value?: unknown) {
